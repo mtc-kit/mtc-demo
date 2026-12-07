@@ -52,6 +52,7 @@ CA operations:
   ca info                              Show CA and log state
   ca add <common-name>                 Add a TBS certificate entry to the log
   ca checkpoint                        Display current checkpoint hash
+  ca entry <index>                     Print a log entry as a TBS CERTIFICATE LOG ENTRY PEM block
   ca issue <index>                     Issue a certificate for a log entry
   ca prune <min-index>                 Prune entries below min-index
   ca cert [-serial <n>] [-validity <days>] [-public-key <file>]

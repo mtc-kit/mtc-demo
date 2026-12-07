@@ -215,6 +215,60 @@ func BuildTBSCertificateLogEntry(tbsCert []byte) ([]byte, error) {
 	return b.Bytes()
 }
 
+// UnmarshalEntry parses a serialized MTCLogEntry into its extensions,
+// type, and type-specific data. For tbs_cert_entry, data is
+// tbs_cert_entry_data: the contents octets of the TBSCertificateLogEntry.
+func UnmarshalEntry(entry []byte) (exts []MTCLogEntryExtension, typ MTCLogEntryType, data []byte, err error) {
+	s := cryptobyte.String(entry)
+	var extBytes cryptobyte.String
+	var rawType uint16
+	if !s.ReadUint16LengthPrefixed(&extBytes) || !s.ReadUint16(&rawType) {
+		return nil, 0, nil, errors.New("invalid MTCLogEntry: truncated")
+	}
+	for !extBytes.Empty() {
+		var ext MTCLogEntryExtension
+		var extData cryptobyte.String
+		if !extBytes.ReadUint16(&ext.ExtensionType) || !extBytes.ReadUint16LengthPrefixed(&extData) {
+			return nil, 0, nil, errors.New("invalid MTCLogEntry: malformed extensions")
+		}
+		ext.ExtensionData = []byte(extData)
+		exts = append(exts, ext)
+	}
+	typ = MTCLogEntryType(rawType)
+	if typ == EntryTypeNull && !s.Empty() {
+		return nil, 0, nil, errors.New("invalid MTCLogEntry: trailing data after null_entry")
+	}
+	return exts, typ, []byte(s), nil
+}
+
+// PEMTypeTBSCertificateLogEntry is the RFC 7468 label for a DER-encoded
+// TBSCertificateLogEntry (Section 5.2.2).
+const PEMTypeTBSCertificateLogEntry = "TBS CERTIFICATE LOG ENTRY"
+
+// MarshalTBSCertificateLogEntry returns the DER encoding of a
+// TBSCertificateLogEntry, given its contents octets (tbs_cert_entry_data).
+// Unlike tbs_cert_entry_data, the result includes the SEQUENCE identifier
+// and length octets, as required by the textual encoding (Section 5.2.2).
+func MarshalTBSCertificateLogEntry(tbsCertLogEntryContents []byte) []byte {
+	b := cryptobyte.NewBuilder(nil)
+	b.AddASN1(cbasn1.SEQUENCE, func(child *cryptobyte.Builder) {
+		child.AddBytes(tbsCertLogEntryContents)
+	})
+	return b.BytesOrPanic()
+}
+
+// ParseTBSCertificateLogEntry parses a DER-encoded TBSCertificateLogEntry
+// (e.g. from a TBS CERTIFICATE LOG ENTRY PEM block) and returns its
+// contents octets, suitable for MarshalTBSCertEntry.
+func ParseTBSCertificateLogEntry(der []byte) ([]byte, error) {
+	s := cryptobyte.String(der)
+	var contents cryptobyte.String
+	if !s.ReadASN1(&contents, cbasn1.SEQUENCE) || !s.Empty() {
+		return nil, errors.New("invalid TBSCertificateLogEntry: not a single DER SEQUENCE")
+	}
+	return []byte(contents), nil
+}
+
 // HashEntry computes the Merkle leaf hash of a serialized MTCLogEntry.
 func HashEntry(entry []byte) HashValue {
 	return HashLeaf(entry)

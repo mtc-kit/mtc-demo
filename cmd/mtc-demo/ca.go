@@ -31,6 +31,7 @@ Subcommands:
   info                        Show CA and log state
   add <common-name>           Add a TBS certificate entry to the log
   checkpoint                  Display current checkpoint hash
+  entry <index>               Print a log entry as a TBS CERTIFICATE LOG ENTRY PEM block
   issue <index>               Issue a certificate for a log entry
   prune <min-index>           Prune entries below min-index
   cert [-serial <n>] [-validity <days>] [-public-key <file>]
@@ -48,6 +49,8 @@ Subcommands:
 		return cmdCAAdd(args[1:])
 	case "checkpoint":
 		return cmdCACheckpoint()
+	case "entry":
+		return cmdCAEntry(args[1:])
 	case "issue":
 		return cmdCAIssue(args[1:])
 	case "prune":
@@ -233,6 +236,44 @@ func cmdCACheckpoint() error {
 		fmt.Printf("  [%d, %d): %s\n", st.Start, st.End, hex.EncodeToString(h[:]))
 	}
 	return nil
+}
+
+func cmdCAEntry(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: mtc-demo ca entry <index>")
+	}
+	index, err := strconv.Atoi(args[0])
+	if err != nil {
+		return fmt.Errorf("invalid index: %w", err)
+	}
+
+	s, err := requireState()
+	if err != nil {
+		return err
+	}
+	log, err := rebuildLog(s)
+	if err != nil {
+		return err
+	}
+	if index < 0 || index >= log.Size() {
+		return fmt.Errorf("index %d out of range (0..%d)", index, log.Size()-1)
+	}
+	entry, err := log.Entry(index)
+	if err != nil {
+		return err
+	}
+	_, typ, data, err := mtc.UnmarshalEntry(entry)
+	if err != nil {
+		return fmt.Errorf("entry %d: %w", index, err)
+	}
+	if typ != mtc.EntryTypeTBSCert {
+		return fmt.Errorf("entry %d is not a tbs_cert_entry (type %d)", index, typ)
+	}
+
+	return pem.Encode(os.Stdout, &pem.Block{
+		Type:  mtc.PEMTypeTBSCertificateLogEntry,
+		Bytes: mtc.MarshalTBSCertificateLogEntry(data),
+	})
 }
 
 func cmdCAIssue(args []string) error {

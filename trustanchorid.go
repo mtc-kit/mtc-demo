@@ -1,5 +1,5 @@
 // Package mtc implements Merkle Tree Certificates as specified in
-// draft-ietf-plants-merkle-tree-certs-08.
+// draft-ietf-plants-merkle-tree-certs-09.
 package mtc
 
 import (
